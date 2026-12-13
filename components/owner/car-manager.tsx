@@ -7,6 +7,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CarFront, Check, ChevronDown, ImagePlus, LoaderCircle, Plus, Search, ToggleLeft, ToggleRight, X, ArrowUpRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { VehicleDeliveryEditor } from "@/components/owner/vehicle-delivery-editor";
 import { carPhotoUrl } from "@/lib/car-photo";
 import { carPhotoLimitMessage, MAX_CAR_PHOTOS } from "@/lib/cars/photo-limit";
 import { UploadPaused } from "@/components/loading/UploadPaused";
@@ -446,6 +447,7 @@ export function CarManager({ cars, ownerId, safetyDeposits, initialOpen = false,
         fileName={photos[0].name} description="Your vehicle details and selected photos are kept while you retry."
         busy={busy} onRetry={() => formRef.current?.requestSubmit()} onCancel={() => { setPausedPhoto(false); setPhotos([]); }} />}
       {error && <p role="alert" className="rounded-lg border border-[#f1cccc] bg-[#fff6f6] px-3 py-2 text-xs text-[#a13a3a]">{error}</p>}<div className="flex justify-end gap-2 border-t border-[#edf0f4] pt-4"><button type="button" disabled={busy} onClick={() => setIsOpen(false)} className="h-9 rounded-lg border border-[#e1e7ef] px-3 text-xs font-medium text-[#68778c]">Cancel</button><button disabled={busy || offline || uncertainPhoto || pausedPhoto} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#2457d6] px-4 text-xs font-semibold text-white disabled:opacity-60">{busy && <LoaderCircle size={14} className="motion-safe:animate-spin"/>}{offline ? "Needs internet to continue" : carPhotoId ? "Save changes" : "Add vehicle"}</button></div></form>
+      {carPhotoId && <VehicleDeliveryEditor key={carPhotoId} carId={carPhotoId} hasMany={cars.length > 1}/>}
       </section>}
 
     <div className={isOpen ? "hidden lg:block" : undefined}>

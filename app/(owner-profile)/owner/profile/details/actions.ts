@@ -16,3 +16,17 @@ export async function saveOwnerContact(name: string, phone: string) {
   revalidatePath("/owner/profile/details");
   return { ok: true, fullName, mobile };
 }
+
+export async function saveOwnerContactLinks(messenger: string, whatsapp: string, showMessenger: boolean, showWhatsapp: boolean) {
+  if (typeof messenger !== "string" || typeof whatsapp !== "string") return { ok: false };
+  const db = await createClient();
+  const { error } = await db.rpc("owner_save_contact_links", {
+    p_messenger_url: messenger.trim() || null,
+    p_whatsapp_number: whatsapp,
+    p_show_messenger: showMessenger,
+    p_show_whatsapp: showWhatsapp,
+  });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/owner/profile/details");
+  return { ok: true };
+}

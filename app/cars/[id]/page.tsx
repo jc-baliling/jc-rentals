@@ -87,6 +87,7 @@ type Listing = {
   helmets_included: number | null; transmission: string | null; fuel_type: string | null;
   car_rates: CarRate[]; car_photos: { path: string; sort_order: number }[];
 };
+const deliveryAreaLabels: Record<string,string> = { tagbilaran_city:"Tagbilaran City",panglao:"Panglao",dauis:"Dauis",tagbilaran_airport:"Tagbilaran Airport",panglao_airport:"Panglao Airport",tagbilaran_port:"Tagbilaran Port",tubigon_port:"Tubigon Port",loboc:"Loboc",carmen:"Carmen",baclayon:"Baclayon",corella:"Corella" };
 
 async function CarDetailContent({ params, searchParams }: Props) {
   await connection();
@@ -128,6 +129,8 @@ async function CarDetailContent({ params, searchParams }: Props) {
     throw error;
   }
   if (!car) notFound();
+  const { data: deliveryRows } = await db.from("public_vehicle_delivery").select("mode,area_key,fee").eq("car_id",id);
+  const deliveryAreas = (deliveryRows ?? []).map(row => ({ key: row.area_key as string, name: deliveryAreaLabels[row.area_key as string] ?? row.area_key as string, fee: Number(row.fee), mode: row.mode as string }));
   const pause = await db.rpc("bookings_are_paused");
   const bookingUnavailable = pause.error || typeof pause.data !== "boolean";
   const bookingsPaused = pause.data === true;
@@ -206,6 +209,9 @@ async function CarDetailContent({ params, searchParams }: Props) {
     const startDate = String(formData.get("start_date") ?? "");
     const endDate = String(formData.get("end_date") ?? "");
     const pickupTime = String(formData.get("pickup_time") ?? "").trim();
+    const deliveryRequested = formData.get("delivery_requested") === "true";
+    const deliveryArea = String(formData.get("delivery_area_key") ?? "").trim();
+    const deliveryAddress = String(formData.get("delivery_address") ?? "").trim();
     const pickupLocation = String(formData.get("pickup_location") ?? "").trim();
     const itineraryNotes = String(formData.get("itinerary_notes") ?? "").trim();
     const detailUrl = `/cars/${id}?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(endDate)}&mode=${mode === "with_driver" ? "driver" : "self"}${pickup ? `&pickup=${encodeURIComponent(pickup)}` : ""}${agentRef ? `&ref=${agentRef}` : ""}`;
@@ -218,6 +224,7 @@ async function CarDetailContent({ params, searchParams }: Props) {
     if (mode === "with_driver" && (!pickupLocation || !pickupTime || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pickupTime) || !itineraryNotes)) {
       redirect(`${detailUrl}&bookingError=details`);
     }
+    if (deliveryRequested && (!deliveryArea || !deliveryAddress || deliveryAddress.length > 160)) redirect(`${detailUrl}&bookingError=delivery`);
 
     const client = await createClient();
     const {data:{user}} = await client.auth.getUser();
@@ -251,11 +258,13 @@ async function CarDetailContent({ params, searchParams }: Props) {
 
     const admin = createAdminClient();
     if (!admin) redirect(`${detailUrl}&bookingError=retry#booking-summary`);
-    const { data: createdBooking, error: bookingError } = await admin.rpc(agent && agentRef ? "create_agent_policy_accepted_booking" : "create_policy_accepted_booking", {
+    const { data: createdBooking, error: bookingError } = await admin.rpc(agent && agentRef ? "create_agent_delivery_policy_accepted_booking" : "create_delivery_policy_accepted_booking", {
       ...(agent && agentRef ? { p_agent_ref: agentRef, p_expected_rate: dailyRate } : {}),
       p_car_id: id, p_customer_id: user.id, p_mode: mode, p_start: startDate, p_end: endDate,
       p_pickup_time: mode === "with_driver" ? pickupTime : null,
       p_pickup_location: pickupLocation || null, p_itinerary: itineraryNotes || null,
+      p_delivery_requested: deliveryRequested, p_delivery_area: deliveryRequested ? deliveryArea : null,
+      p_delivery_address: deliveryRequested ? deliveryAddress : null,
       p_version: CANCELLATION_POLICY_VERSION, p_ref_owner_id: referral.ref_owner_id ?? null,
       p_ref_car_id: referral.ref_car_id ?? null, p_ref_src: referral.ref_src ?? null,
     });
@@ -292,7 +301,7 @@ async function CarDetailContent({ params, searchParams }: Props) {
   }
   if (query.step === "pickup" && !disabled && start && end) return <MobileNumberProvider userId={promptUser}><BookingPickupStep
     key={bookingHref} action={book} from={start} to={end} back={`${bookingHref}#booking-summary`} pickup={pickup}
-    withDriver={withDriver} total={total} reservation={reservation} policy={policy}/></MobileNumberProvider>;
+    withDriver={withDriver} total={total} reservation={reservation} policy={policy} deliveryAreas={deliveryAreas}/></MobileNumberProvider>;
 
   return <MobileNumberProvider userId={promptUser}><JsonLd data={{
     "@context": "https://schema.org",

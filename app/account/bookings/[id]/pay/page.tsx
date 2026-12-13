@@ -26,15 +26,16 @@ export default async function BookingPayPage({ params }: { params: Promise<{ id:
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
   const { data: booking } = await db.from("bookings")
-    .select("id,reference,status,mode,agent_name,start_date,end_date,days,daily_rate,list_daily_rate,price_adjusted_at,price_adjusted_from_daily_rate,rental_starts_at,car:cars!bookings_car_id_fkey(brand,model),deposit_amount,payment_due_at,payment_resubmit_due_at,review_due_at,amount_due_now,balance_at_pickup,total_price,cancel_free_until,cancel_fee_percent,amount_paid_online")
+    .select("id,reference,status,mode,agent_name,start_date,end_date,days,daily_rate,list_daily_rate,price_adjusted_at,price_adjusted_from_daily_rate,rental_starts_at,car:cars!bookings_car_id_fkey(brand,model),deposit_amount,payment_due_at,payment_resubmit_due_at,review_due_at,amount_due_now,balance_at_pickup,total_price,cancel_free_until,cancel_fee_percent,amount_paid_online,delivery_requested,delivery_area_key,delivery_address,delivery_fee")
     .eq("id", id).eq("customer_id", user.id).maybeSingle();
   if (!booking) notFound();
-  const [{ data: proofs, error: proofError }, { data: receipt }, { data: disputes }, { data: pickup }, { data: refund }] = await Promise.all([
+  const [{ data: proofs, error: proofError }, { data: receipt }, { data: disputes }, { data: pickup }, { data: refund }, { data: ownerContact }] = await Promise.all([
     db.from("payments").select("paid_at,status,method,rejection_reason,amount,reference_no").eq("booking_id", id).eq("method", "owner_qr").order("paid_at", { ascending: false }),
     db.from("payment_receipts").select("id,receipt_no,public_code,status,created_at,details").eq("booking_id", id).maybeSingle<Receipt>(),
     db.from("customer_payment_disputes").select("*").eq("booking_id", id).order("created_at").returns<Dispute[]>(),
     db.rpc("customer_booking_pickup", { p_booking_id: id }).maybeSingle<{ pickup_location: string | null; pickup_time: string | null; contact_phone: string | null }>(),
     db.from("booking_refunds").select("status,amount,due_at,refund_reference").eq("booking_id", id).maybeSingle(),
+    db.rpc("customer_booking_contact", { p_booking_id: id }).maybeSingle<{ contact_phone: string | null; messenger_url: string | null; whatsapp_url: string | null; booking_ref: string | null; contact_expired: boolean }>(),
   ]);
   const now = new Date().getTime();
   const deadline = paymentDeadline(booking);
@@ -145,8 +146,17 @@ export default async function BookingPayPage({ params }: { params: Promise<{ id:
         </dl>
         {hasSafetyDeposit && <p className="mt-2 text-sm text-[#5B6F89]">{safetyDepositCopy}</p>}
       </section>
+      {booking.delivery_requested && <section className={mobileCard}><h2 className="font-heading font-semibold">Delivery</h2><p className="mt-2 text-sm">{booking.delivery_area_key?.replaceAll("_"," ")} · {booking.delivery_address}</p><p className="mt-1 text-sm font-semibold">{Number(booking.delivery_fee)===0?"Free":`${paymentPeso(booking.delivery_fee)} paid directly to the owner`}</p>{Number(booking.delivery_fee)>0&&<p className="mt-1 text-xs text-[#8A5A00]">Pay {paymentPeso(booking.delivery_fee)} to the owner when the car arrives.</p>}</section>}
       <section className={mobileCard}>
-        <h2 className="font-heading font-semibold">Pickup</h2>
+        <h2 className="font-heading font-semibold">Contact your owner</h2>
+        {ownerContact?.contact_expired && <p className="mt-2 text-sm text-[#5B6F89]">Contact details are no longer shown for this booking.</p>}
+        <div className="mt-3 grid gap-2">
+          {ownerContact?.messenger_url && <a target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center rounded-lg bg-[#0A47B1] px-3 text-sm font-semibold text-white" href={ownerContact.messenger_url}>Messenger</a>}
+          {ownerContact?.whatsapp_url && <a target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center rounded-lg border border-[#168F4C] px-3 text-sm font-semibold text-[#12703A]" href={ownerContact.whatsapp_url}>WhatsApp</a>}
+          {phone && <a className="flex min-h-12 items-center justify-center rounded-lg border border-[#D6E6F7] px-3 text-sm font-semibold text-[#0A3D91]" href={`tel:${phone}`}>Call owner</a>}
+        </div>
+        {(ownerContact?.messenger_url || ownerContact?.whatsapp_url || phone) && <p className="mt-3 text-xs text-[#8A5A00]">Please keep payments on Kuyog Bohol. Never send money outside the app.</p>}
+        <h3 className="mt-4 font-heading font-semibold">Pickup</h3>
         <p className="mt-2 break-words text-sm">{pickup?.pickup_location || "Arrange pickup with the rental owner"}{pickup?.pickup_time && ` · ${pickup.pickup_time.slice(0, 5)} Manila time`}</p>
         <p className="mt-2 text-sm text-[#5B6F89]">Bring your government ID{booking.mode === "self_drive" && " and driver’s license"}.</p>
         <div className="flex flex-wrap gap-x-4">
@@ -157,6 +167,9 @@ export default async function BookingPayPage({ params }: { params: Promise<{ id:
       {booking.status === "confirmed" && <Link prefetch={false} href={`/account/bookings/${id}/pickup`} className="mt-4 flex h-[52px] items-center justify-center rounded-full bg-[#0A47B1] px-4 text-sm font-semibold text-white md:hidden">Show my pickup pass</Link>}
       {receipt?.status === "valid" && <a href={`/api/receipts/${receipt.id}/pdf`} download className="mt-2 flex min-h-11 items-center justify-center rounded-full border border-[#D6E6F7] text-sm font-semibold text-[#0A3D91] md:hidden">Download receipt</a>}
     </>}
+    {!["confirmed", "picked_up", "returned", "completed"].includes(booking.status) && ["awaiting_payment", "payment_review"].includes(booking.status) && <section className={mobileCard}>
+      <h2 className="font-heading font-semibold">Contact your owner</h2><p className="mt-2 text-sm text-[#5B6F89]">🔒 Owner contact unlocks after confirmation</p>
+    </section>}
     {["awaiting_payment", "payment_review", "confirmed"].includes(booking.status) && booking.rental_starts_at
       && now < Date.parse(booking.rental_starts_at) && <CancelBookingButton id={id} reference={booking.reference} />}
     {!available && status === "awaiting_payment" && <p role="status" className="mt-4 text-sm">{proofError ? "We couldn’t check your payment status. Please try again in a moment." : "The payment window has passed."}</p>}
