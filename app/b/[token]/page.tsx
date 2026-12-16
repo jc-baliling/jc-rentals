@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { claimBookingLink } from "@/app/owner/booking-links/actions";
 
 export const metadata = { title: "Your reservation", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const instant = false;
 const ipHits = new Map<string,{count:number;until:number}>();
 type Preview={state:string;owner_name:string;vehicle:string;mode:string;start_date:string;end_date:string;pickup_time:string|null;pickup_location:string|null;daily_rate:number;total:number;reserve:number;first_name:string;expires_at:string};
 const labels:Record<string,string>={expired:"This booking link has expired.",cancelled:"This booking link was cancelled.",claimed:"This booking link has already been reserved.",unavailable:"This booking link is unavailable."};
