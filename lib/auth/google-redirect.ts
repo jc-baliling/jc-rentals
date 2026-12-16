@@ -9,6 +9,7 @@ export function pickupReturnPath(value: string | null | undefined) {
 }
 
 export function accountReturnPath(value: string | null | undefined) {
+  if (value && /^\/b\/[A-Za-z0-9]{22,80}(?:\?step=reserve)?$/.test(value)) return value;
   const pickup = pickupReturnPath(value);
   if (pickup) return pickup;
   if (value === "/agent" || value === "/staff" || value === "/account/profile" || value === "/account/bookings") return value;
