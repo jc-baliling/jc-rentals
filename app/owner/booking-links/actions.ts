@@ -53,7 +53,7 @@ export async function cancelBookingLink(form: FormData) {
   revalidatePath("/owner/booking-links");
 }
 
-export async function regenerateBookingLink(form: FormData) {
+export async function regenerateBookingLink(_previous: { error?: string; token?: string }, form: FormData) {
   const db = await createClient();
   const token = newToken();
   const { error } = await db.rpc("owner_regenerate_booking_link_token", { p_link_id: String(form.get("link_id")), p_token_hash: hashToken(token) });
