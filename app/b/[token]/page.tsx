@@ -6,8 +6,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { claimBookingLink } from "@/app/owner/booking-links/actions";
 
-export const dynamic = "force-dynamic";
-export const fetchCache = "force-no-store";
 export const metadata = { title: "Your reservation", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 const ipHits = new Map<string,{count:number;until:number}>();
 type Preview={state:string;owner_name:string;vehicle:string;mode:string;start_date:string;end_date:string;pickup_time:string|null;pickup_location:string|null;daily_rate:number;total:number;reserve:number;first_name:string;expires_at:string};
